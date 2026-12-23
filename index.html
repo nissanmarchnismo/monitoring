@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Monitoring Patroli Satpam - Pimpinan</title>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg:#f1f5f9; --card:#ffffff; --navy:#0f172a; --accent:#1d4ed8; --border:#e2e8f0;
+      --ok:#15803d; --ok-bg:#dcfce7; --err:#b91c1c; --err-bg:#fee2e2; --warn:#92400e; --warn-bg:#fef3c7;
+    }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:20px; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--navy); }
+    .wrap { max-width:1160px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+    h1 { margin:0; font-size:22px; }
+    .sub { color:#475569; font-size:13px; margin-top:2px; }
+    .btn { padding:9px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:var(--navy); font-weight:700; cursor:pointer; font-size:13px; }
+    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:10px; margin-bottom:14px; }
+    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    .kpi .lbl { font-size:12px; color:#64748b; font-weight:600; }
+    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; }
+    .filters { display:flex; gap:10px; flex-wrap:wrap; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:14px; }
+    select, input { padding:9px 11px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; background:#fff; }
+    .table-wrap { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { padding:11px 12px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
+    th { background:#f8fafc; color:#334155; font-weight:700; }
+    tr.row-warn { background:#fffbeb; }
+    tr.row-err { background:#fef2f2; }
+    .badge { padding:3px 9px; border-radius:999px; font-weight:800; font-size:11px; }
+    .HIJAU { background:var(--ok-bg); color:var(--ok); }
+    .MERAH { background:var(--err-bg); color:var(--err); }
+    .flag { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; background:var(--warn-bg); color:var(--warn); margin-right:4px; }
+    .flag.err { background:var(--err-bg); color:var(--err); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>DASHBOARD MONITORING PATROLI</h1>
+        <div class="sub">Aplikasi Terpisah Khusus Pimpinan &amp; Evaluasi Shift</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn primary" onclick="loadData()">Refresh Data</button>
+        <button class="btn" onclick="exportCSV()">Export CSV</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Total Sesi</div><div id="kTotal" class="val">0</div></div>
+      <div class="kpi"><div class="lbl">Lengkap (Hijau)</div><div id="kOk" class="val" style="color:var(--ok);">0</div></div>
+      <div class="kpi"><div class="lbl">Belum Lengkap (Merah)</div><div id="kErr" class="val" style="color:var(--err);">0</div></div>
+      <div class="kpi"><div class="lbl">Warning 1 Petugas / 24 Jam</div><div id="kWarn" class="val" style="color:var(--warn);">0</div></div>
+    </div>
+
+    <div class="filters">
+      <select id="periodFilter" onchange="loadData()">
+        <option value="daily">Harian (Hari Ini)</option>
+        <option value="weekly">Mingguan (7 Hari)</option>
+        <option value="monthly">Bulanan (30 Hari)</option>
+        <option value="all">Semua Data</option>
+      </select>
+      <input id="guardFilter" type="text" placeholder="Cari nama petugas..." oninput="renderTable()" />
+      <select id="statusFilter" onchange="renderTable()">
+        <option value="">Semua Status</option>
+        <option value="MERAH">Merah (Belum Lengkap)</option>
+        <option value="HIJAU">Hijau (Lengkap 8 Titik)</option>
+      </select>
+      <select id="flagFilter" onchange="renderTable()">
+        <option value="">Semua Flag</option>
+        <option value="SINGLE">1 Petugas</option>
+        <option value="DOUBLE">Jaga 24 Jam</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Shift</th>
+            <th>Sesi</th>
+            <th>Petugas 1</th>
+            <th>Petugas 2</th>
+            <th>Titik</th>
+            <th>Status</th>
+            <th>Warning / Evaluasi</th>
+            <th>Kunci Sesi</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://kdkrrsgduucehlulannp.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_JQbFrqeS5TidqZtpSDj12g_DT-WP302';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let rows = [], filteredRows = [];
+
+    function cutoffDate(period) {
+      const d = new Date();
+      if (period === 'daily') return d.toISOString().slice(0, 10);
+      if (period === 'weekly') { d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10); }
+      if (period === 'monthly') { d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); }
+      return null;
+    }
+
+    async function loadData() {
+      const period = document.getElementById('periodFilter').value;
+      let q = sb.from('v_monitoring_patroli').select('*')
+        .order('work_date', { ascending: false })
+        .order('shift_type')
+        .order('session_no');
+      const minDate = cutoffDate(period);
+      if (minDate) q = q.gte('work_date', minDate);
+
+      const { data, error } = await q;
+      if (error) {
+        document.getElementById('tbody').innerHTML = `<tr><td colspan="9">Error: ${error.message}</td></tr>`;
+        return;
+      }
+      rows = data || [];
+      renderTable();
+    }
+
+    function renderTable() {
+      const nameQ = document.getElementById('guardFilter').value.trim().toLowerCase();
+      const statusQ = document.getElementById('statusFilter').value;
+      const flagQ = document.getElementById('flagFilter').value;
+
+      filteredRows = rows.filter(r => {
+        const matchStatus = !statusQ || r.status_warna === statusQ;
+        const guards = `${r.guard_1 || ''} ${r.guard_2 || ''}`.toLowerCase();
+        const matchName = !nameQ || guards.includes(nameQ);
+        const matchFlag = !flagQ
+          || (flagQ === 'SINGLE' && r.is_single_guard)
+          || (flagQ === 'DOUBLE' && r.is_double_shift_flag);
+        return matchStatus && matchName && matchFlag;
+      });
+
+      const total = filteredRows.length;
+      const okCount = filteredRows.filter(r => r.status_warna === 'HIJAU').length;
+      const errCount = filteredRows.filter(r => r.status_warna === 'MERAH').length;
+      const warnCount = filteredRows.filter(r => r.is_single_guard || r.is_double_shift_flag).length;
+
+      document.getElementById('kTotal').textContent = total;
+      document.getElementById('kOk').textContent = okCount;
+      document.getElementById('kErr').textContent = errCount;
+      document.getElementById('kWarn').textContent = warnCount;
+
+      const tb = document.getElementById('tbody');
+      if (!total) {
+        tb.innerHTML = '<tr><td colspan="9">Tidak ada data sesi pada filter ini.</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = filteredRows.map(r => {
+        const flags = [];
+        if (r.completed_count < 8) flags.push('<span class="flag err">BELUM LENGKAP</span>');
+        if (r.is_single_guard) flags.push('<span class="flag">1 PETUGAS</span>');
+        if (r.is_double_shift_flag) flags.push('<span class="flag">JAGA 24 JAM</span>');
+
+        const rowClass = r.status_warna === 'MERAH' ? 'row-err'
+          : ((r.is_single_guard || r.is_double_shift_flag) ? 'row-warn' : '');
+
+        return `
+          <tr class="${rowClass}">
+            <td>${r.work_date}</td>
+            <td>${r.shift_type}</td>
+            <td>Sesi ${r.session_no}</td>
+            <td>${r.guard_1 || '-'}</td>
+            <td>${r.guard_2 || '-'}</td>
+            <td><strong>${r.completed_count}</strong> / 8</td>
+            <td><span class="badge ${r.status_warna}">${r.status_warna}</span></td>
+            <td>${flags.join('') || '-'}</td>
+            <td>${r.is_locked ? 'TERKUNCI' : `<button class="btn" onclick="lockSession('${r.work_date}','${r.shift_type}',${r.session_no})">Kunci</button>`}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function lockSession(workDate, shiftType, sessionNo) {
+      if (!confirm(`Kunci ${shiftType} Sesi ${sessionNo} tanggal ${workDate}?`)) return;
+      const { error } = await sb.rpc('lock_shift_session', {
+        p_work_date: workDate,
+        p_shift_type: shiftType,
+        p_session_no: sessionNo,
+        p_locked_by: 'Pimpinan'
+      });
+      if (error) return alert('Gagal mengunci: ' + error.message);
+      loadData();
+    }
+
+    function exportCSV() {
+      if (!filteredRows.length) return alert('Tidak ada data untuk di-export.');
+      const headers = ['tanggal','shift','sesi','petugas_1','petugas_2','titik_selesai','status','single_guard','jaga_24_jam','terkunci'];
+      const lines = [headers.join(',')];
+      for (const r of filteredRows) {
+        lines.push([
+          r.work_date, r.shift_type, r.session_no,
+          `"${(r.guard_1 || '').replace(/"/g,'""')}"`,
+          `"${(r.guard_2 || '').replace(/"/g,'""')}"`,
+          r.completed_count, r.status_warna,
+          r.is_single_guard, r.is_double_shift_flag, r.is_locked
+        ].join(','));
+      }
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `rekap_patroli_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
