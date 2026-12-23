@@ -3,58 +3,97 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Monitoring Patroli Satpam - Pimpinan</title>
+  <title>JagaQR Monitor - Dashboard Pimpinan</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <meta name="theme-color" content="#090d16" />
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <style>
     :root {
-      --bg:#f1f5f9; --card:#ffffff; --navy:#0f172a; --accent:#1d4ed8; --border:#e2e8f0;
-      --ok:#15803d; --ok-bg:#dcfce7; --err:#b91c1c; --err-bg:#fee2e2; --warn:#92400e; --warn-bg:#fef3c7;
+      --bg:#090d16; --panel:#111827; --panel2:#172033; --line:#25324b;
+      --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8;
+      --ok:#22c55e; --ok-bg:rgba(34,197,94,.14);
+      --err:#ef4444; --err-bg:rgba(239,68,68,.16);
+      --warn:#f59e0b; --warn-bg:rgba(245,158,11,.16);
     }
     * { box-sizing:border-box; }
-    body { margin:0; padding:20px; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--navy); }
-    .wrap { max-width:1160px; margin:0 auto; }
-    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
-    h1 { margin:0; font-size:22px; }
-    .sub { color:#475569; font-size:13px; margin-top:2px; }
-    .btn { padding:9px 14px; border-radius:9px; border:1px solid #cbd5e1; background:#fff; color:var(--navy); font-weight:700; cursor:pointer; font-size:13px; }
-    .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:10px; margin-bottom:14px; }
-    .kpi { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:14px; }
-    .kpi .lbl { font-size:12px; color:#64748b; font-weight:600; }
-    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; }
-    .filters { display:flex; gap:10px; flex-wrap:wrap; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:12px; margin-bottom:14px; }
-    select, input { padding:9px 11px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; background:#fff; }
-    .table-wrap { background:var(--card); border:1px solid var(--border); border-radius:12px; overflow-x:auto; }
+    body { margin:0; padding:22px; font-family:system-ui,-apple-system,sans-serif; background:radial-gradient(circle at top,#131e36 0%,var(--bg) 55%); color:var(--text); min-height:100vh; }
+    .wrap { max-width:1240px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; margin-bottom:20px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .brand img { width:48px; height:48px; border-radius:14px; border:1px solid var(--line); object-fit:cover; }
+    .brand h1 { margin:0; font-size:22px; letter-spacing:.2px; }
+    .brand .sub { color:var(--muted); font-size:13px; margin-top:2px; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .btn { padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--panel2); color:var(--text); font-weight:700; font-size:13px; cursor:pointer; }
+    .btn.primary { background:linear-gradient(135deg,#0284c7,#4f46e5); border-color:transparent; color:#fff; }
+    .live-dot { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:#86efac; background:var(--ok-bg); border:1px solid rgba(34,197,94,.35); padding:6px 10px; border-radius:999px; font-weight:700; }
+    .live-dot::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--ok); }
+
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:16px; }
+    .kpi { background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line); border-radius:16px; padding:16px; }
+    .kpi .lbl { font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+    .kpi .val { font-size:28px; font-weight:800; margin-top:6px; }
+    .kpi .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+
+    .charts { display:grid; grid-template-columns:1.45fr 1fr; gap:14px; margin-bottom:16px; }
+    @media (max-width:900px) { .charts { grid-template-columns:1fr; } }
+    .box { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; }
+    .box h3 { margin:0 0 10px; font-size:15px; color:#e2e8f0; }
+
+    .filters { display:flex; gap:10px; flex-wrap:wrap; background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px; margin-bottom:14px; }
+    select, input { padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg); color:var(--text); font-size:13px; }
+
+    .table-wrap { background:var(--panel); border:1px solid var(--line); border-radius:16px; overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
-    th, td { padding:11px 12px; border-bottom:1px solid var(--border); text-align:left; white-space:nowrap; }
-    th { background:#f8fafc; color:#334155; font-weight:700; }
-    tr.row-warn { background:#fffbeb; }
-    tr.row-err { background:#fef2f2; }
-    .badge { padding:3px 9px; border-radius:999px; font-weight:800; font-size:11px; }
-    .HIJAU { background:var(--ok-bg); color:var(--ok); }
-    .MERAH { background:var(--err-bg); color:var(--err); }
-    .flag { display:inline-block; padding:2px 7px; border-radius:6px; font-size:11px; font-weight:700; background:var(--warn-bg); color:var(--warn); margin-right:4px; }
-    .flag.err { background:var(--err-bg); color:var(--err); }
+    th, td { padding:12px 14px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+    th { background:var(--panel2); color:#cbd5e1; font-size:12px; text-transform:uppercase; letter-spacing:.4px; }
+    tr.row-err { background:rgba(239,68,68,.06); }
+    tr.row-warn { background:rgba(245,158,11,.05); }
+    .badge { padding:4px 10px; border-radius:999px; font-weight:800; font-size:11px; }
+    .HIJAU { background:var(--ok-bg); color:#86efac; border:1px solid rgba(34,197,94,.35); }
+    .MERAH { background:var(--err-bg); color:#fca5a5; border:1px solid rgba(239,68,68,.35); }
+    .flag { display:inline-block; padding:3px 8px; border-radius:7px; font-size:11px; font-weight:700; background:var(--warn-bg); color:#fde68a; margin-right:4px; }
+    .flag.err { background:var(--err-bg); color:#fca5a5; }
+    .phase { font-size:11px; font-weight:700; padding:3px 8px; border-radius:7px; background:rgba(148,163,184,.14); color:#cbd5e1; }
+    .phase.done { background:rgba(56,189,248,.16); color:#7dd3fc; }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="top">
-      <div>
-        <h1>DASHBOARD MONITORING PATROLI</h1>
-        <div class="sub">Aplikasi Terpisah Khusus Pimpinan &amp; Evaluasi Shift</div>
+      <div class="brand">
+        <img src="icons/icon-192.png" alt="Logo JagaQR Monitor" />
+        <div>
+          <h1>JagaQR Monitor</h1>
+          <div class="sub">Monitoring Sesi Otomatis &amp; Grafik Kinerja Petugas (Mode Baca Pimpinan)</div>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <button class="btn primary" onclick="loadData()">Refresh Data</button>
+      <div class="actions">
+        <span class="live-dot">AUTO-SHIFT</span>
+        <button class="btn primary" onclick="loadData()">Refresh</button>
         <button class="btn" onclick="exportCSV()">Export CSV</button>
       </div>
     </div>
 
     <div class="kpis">
-      <div class="kpi"><div class="lbl">Total Sesi</div><div id="kTotal" class="val">0</div></div>
-      <div class="kpi"><div class="lbl">Lengkap (Hijau)</div><div id="kOk" class="val" style="color:var(--ok);">0</div></div>
-      <div class="kpi"><div class="lbl">Belum Lengkap (Merah)</div><div id="kErr" class="val" style="color:var(--err);">0</div></div>
-      <div class="kpi"><div class="lbl">Warning 1 Petugas / 24 Jam</div><div id="kWarn" class="val" style="color:var(--warn);">0</div></div>
+      <div class="kpi"><div class="lbl">Total Sesi</div><div id="kTotal" class="val">0</div><div class="hint">Sesuai filter periode</div></div>
+      <div class="kpi"><div class="lbl">Tuntas (Hijau)</div><div id="kOk" class="val" style="color:#4ade80;">0</div><div class="hint">8 / 8 titik terverifikasi</div></div>
+      <div class="kpi"><div class="lbl">Belum Tuntas (Merah)</div><div id="kErr" class="val" style="color:#f87171;">0</div><div class="hint">Kurang dari 8 titik</div></div>
+      <div class="kpi"><div class="lbl">Flag Beban Shift</div><div id="kWarn" class="val" style="color:#fbbf24;">0</div><div class="hint">1 Petugas / Jaga 24 Jam</div></div>
+    </div>
+
+    <div class="charts">
+      <div class="box">
+        <h3>Grafik Kinerja Petugas (Rata-rata Kelengkapan Titik)</h3>
+        <canvas id="guardChart" height="140"></canvas>
+      </div>
+      <div class="box">
+        <h3>Komposisi Status Sesi</h3>
+        <canvas id="statusChart" height="140"></canvas>
+      </div>
     </div>
 
     <div class="filters">
@@ -64,13 +103,13 @@
         <option value="monthly">Bulanan (30 Hari)</option>
         <option value="all">Semua Data</option>
       </select>
-      <input id="guardFilter" type="text" placeholder="Cari nama petugas..." oninput="renderTable()" />
-      <select id="statusFilter" onchange="renderTable()">
+      <input id="guardFilter" type="text" placeholder="Cari nama petugas..." oninput="renderAll()" />
+      <select id="statusFilter" onchange="renderAll()">
         <option value="">Semua Status</option>
-        <option value="MERAH">Merah (Belum Lengkap)</option>
-        <option value="HIJAU">Hijau (Lengkap 8 Titik)</option>
+        <option value="MERAH">Merah (Belum Tuntas)</option>
+        <option value="HIJAU">Hijau (Tuntas 8 Titik)</option>
       </select>
-      <select id="flagFilter" onchange="renderTable()">
+      <select id="flagFilter" onchange="renderAll()">
         <option value="">Semua Flag</option>
         <option value="SINGLE">1 Petugas</option>
         <option value="DOUBLE">Jaga 24 Jam</option>
@@ -88,8 +127,8 @@
             <th>Petugas 2</th>
             <th>Titik</th>
             <th>Status</th>
-            <th>Warning / Evaluasi</th>
-            <th>Kunci Sesi</th>
+            <th>Siklus Sesi</th>
+            <th>Evaluasi</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -101,7 +140,7 @@
     const SUPABASE_URL = 'https://kdkrrsgduucehlulannp.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_JQbFrqeS5TidqZtpSDj12g_DT-WP302';
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    let rows = [], filteredRows = [];
+    let rows = [], filteredRows = [], guardChart = null, statusChart = null;
 
     function cutoffDate(period) {
       const d = new Date();
@@ -109,6 +148,19 @@
       if (period === 'weekly') { d.setDate(d.getDate() - 7); return d.toISOString().slice(0, 10); }
       if (period === 'monthly') { d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); }
       return null;
+    }
+
+    function isSessionClosed(r) {
+      const now = new Date();
+      const today = now.toISOString().slice(0, 10);
+      if (r.work_date < today) return true;
+      if (r.work_date > today) return false;
+      const h = now.getHours();
+      if (r.shift_type === 'PAGI') {
+        return r.session_no === 1 ? h >= 13 : h >= 20;
+      } else {
+        return r.session_no === 1 ? (h >= 1 && h < 8) : h >= 8;
+      }
     }
 
     async function loadData() {
@@ -126,10 +178,71 @@
         return;
       }
       rows = data || [];
-      renderTable();
+      renderAll();
     }
 
-    function renderTable() {
+    function renderCharts(list) {
+      const stats = new Map();
+      for (const r of list) {
+        const names = [r.guard_1, r.guard_2].filter(Boolean);
+        if (!names.length) continue;
+        for (const n of names) {
+          if (!stats.has(n)) stats.set(n, { sum: 0, cnt: 0 });
+          const s = stats.get(n);
+          s.sum += Number(r.completed_count || 0);
+          s.cnt += 1;
+        }
+      }
+      const entries = [...stats.entries()].sort((a,b) => (b[1].sum/b[1].cnt) - (a[1].sum/a[1].cnt));
+      const labels = entries.map(e => e[0]);
+      const avgs = entries.map(e => Number((e[1].sum / e[1].cnt).toFixed(1)));
+
+      if (guardChart) guardChart.destroy();
+      guardChart = new Chart(document.getElementById('guardChart'), {
+        type: 'bar',
+        data: {
+          labels: labels.length ? labels : ['Belum ada data'],
+          datasets: [{
+            label: 'Rata-rata Titik / Sesi (Max 8)',
+            data: avgs.length ? avgs : [0],
+            backgroundColor: 'rgba(56,189,248,.65)',
+            borderColor: '#38bdf8',
+            borderWidth: 1.5,
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          scales: {
+            y: { min: 0, max: 8, ticks: { stepSize: 2, color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,.12)' } },
+            x: { ticks: { color: '#cbd5e1' }, grid: { display: false } }
+          },
+          plugins: { legend: { labels: { color: '#cbd5e1' } } }
+        }
+      });
+
+      const okCnt = list.filter(r => r.status_warna === 'HIJAU').length;
+      const errCnt = list.filter(r => r.status_warna === 'MERAH').length;
+      if (statusChart) statusChart.destroy();
+      statusChart = new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+          labels: ['Tuntas (Hijau)', 'Belum Tuntas (Merah)'],
+          datasets: [{
+            data: [okCnt, errCnt],
+            backgroundColor: ['#22c55e', '#ef4444'],
+            borderColor: '#111827',
+            borderWidth: 3
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1' } } }
+        }
+      });
+    }
+
+    function renderAll() {
       const nameQ = document.getElementById('guardFilter').value.trim().toLowerCase();
       const statusQ = document.getElementById('statusFilter').value;
       const flagQ = document.getElementById('flagFilter').value;
@@ -154,17 +267,24 @@
       document.getElementById('kErr').textContent = errCount;
       document.getElementById('kWarn').textContent = warnCount;
 
+      renderCharts(filteredRows);
+
       const tb = document.getElementById('tbody');
       if (!total) {
-        tb.innerHTML = '<tr><td colspan="9">Tidak ada data sesi pada filter ini.</td></tr>';
+        tb.innerHTML = '<tr><td colspan="9">Belum ada data sesi pada filter ini.</td></tr>';
         return;
       }
 
       tb.innerHTML = filteredRows.map(r => {
         const flags = [];
-        if (r.completed_count < 8) flags.push('<span class="flag err">BELUM LENGKAP</span>');
+        if (r.completed_count < 8) flags.push('<span class="flag err">KURANG TITIK</span>');
         if (r.is_single_guard) flags.push('<span class="flag">1 PETUGAS</span>');
         if (r.is_double_shift_flag) flags.push('<span class="flag">JAGA 24 JAM</span>');
+
+        const closed = isSessionClosed(r);
+        const cycleBadge = closed
+          ? '<span class="phase done">SELESAI / OTOMATIS TUTUP</span>'
+          : '<span class="phase">BERJALAN</span>';
 
         const rowClass = r.status_warna === 'MERAH' ? 'row-err'
           : ((r.is_single_guard || r.is_double_shift_flag) ? 'row-warn' : '');
@@ -178,28 +298,16 @@
             <td>${r.guard_2 || '-'}</td>
             <td><strong>${r.completed_count}</strong> / 8</td>
             <td><span class="badge ${r.status_warna}">${r.status_warna}</span></td>
+            <td>${cycleBadge}</td>
             <td>${flags.join('') || '-'}</td>
-            <td>${r.is_locked ? 'TERKUNCI' : `<button class="btn" onclick="lockSession('${r.work_date}','${r.shift_type}',${r.session_no})">Kunci</button>`}</td>
           </tr>
         `;
       }).join('');
     }
 
-    async function lockSession(workDate, shiftType, sessionNo) {
-      if (!confirm(`Kunci ${shiftType} Sesi ${sessionNo} tanggal ${workDate}?`)) return;
-      const { error } = await sb.rpc('lock_shift_session', {
-        p_work_date: workDate,
-        p_shift_type: shiftType,
-        p_session_no: sessionNo,
-        p_locked_by: 'Pimpinan'
-      });
-      if (error) return alert('Gagal mengunci: ' + error.message);
-      loadData();
-    }
-
     function exportCSV() {
       if (!filteredRows.length) return alert('Tidak ada data untuk di-export.');
-      const headers = ['tanggal','shift','sesi','petugas_1','petugas_2','titik_selesai','status','single_guard','jaga_24_jam','terkunci'];
+      const headers = ['tanggal','shift','sesi','petugas_1','petugas_2','titik_selesai','status','single_guard','jaga_24_jam'];
       const lines = [headers.join(',')];
       for (const r of filteredRows) {
         lines.push([
@@ -207,16 +315,19 @@
           `"${(r.guard_1 || '').replace(/"/g,'""')}"`,
           `"${(r.guard_2 || '').replace(/"/g,'""')}"`,
           r.completed_count, r.status_warna,
-          r.is_single_guard, r.is_double_shift_flag, r.is_locked
+          r.is_single_guard, r.is_double_shift_flag
         ].join(','));
       }
       const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `rekap_patroli_${new Date().toISOString().slice(0,10)}.csv`;
+      a.download = `rekap_jagaqr_${new Date().toISOString().slice(0,10)}.csv`;
       a.click();
     }
 
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
     loadData();
   </script>
 </body>
