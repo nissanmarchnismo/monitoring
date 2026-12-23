@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Monitor - Dashboard Pimpinan</title>
+  <title>JagaQR Monitor - Dashboard Pimpinan</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <meta name="theme-color" content="#090d16" />
   <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
   <style>
     :root {
       --bg:#090d16; --panel:#111827; --panel2:#172033; --line:#25324b;
@@ -65,16 +67,16 @@
   <div class="wrap">
     <div class="top">
       <div class="brand">
-        <img src="icon-192.png" alt="Logo JagaQR Monitor" />
+        <img id="brandLogo" src="icon-192.png" alt="Logo JagaQR Monitor" />
         <div>
-          <h1>Monitor Check Point</h1>
+          <h1>JagaQR Monitor</h1>
           <div class="sub">Monitoring Sesi Otomatis &amp; Grafik Kinerja Petugas</div>
         </div>
       </div>
       <div class="actions">
         <span class="live-dot">AUTO-SHIFT</span>
         <button class="btn primary" onclick="loadData()">Refresh</button>
-        <button class="btn" onclick="exportCSV()">Export CSV</button>
+        <button class="btn" onclick="exportPDF()">Download PDF</button>
       </div>
     </div>
 
@@ -305,24 +307,106 @@
       }).join('');
     }
 
-    function exportCSV() {
-      if (!filteredRows.length) return alert('Tidak ada data untuk di-export.');
-      const headers = ['tanggal','shift','sesi','petugas_1','petugas_2','titik_selesai','status','single_guard','jaga_24_jam'];
-      const lines = [headers.join(',')];
-      for (const r of filteredRows) {
-        lines.push([
-          r.work_date, r.shift_type, r.session_no,
-          `"${(r.guard_1 || '').replace(/"/g,'""')}"`,
-          `"${(r.guard_2 || '').replace(/"/g,'""')}"`,
-          r.completed_count, r.status_warna,
-          r.is_single_guard, r.is_double_shift_flag
-        ].join(','));
+    function imgToDataURL(imgEl) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = imgEl.naturalWidth || 192;
+        c.height = imgEl.naturalHeight || 192;
+        c.getContext('2d').drawImage(imgEl, 0, 0);
+        return c.toDataURL('image/png');
+      } catch (_) { return null; }
+    }
+
+    async function exportPDF() {
+      if (!filteredRows.length) return alert('Tidak ada data untuk di-export ke PDF.');
+      if (!window.jspdf || !window.jspdf.jsPDF) return alert('Library PDF belum termuat. Coba refresh halaman.');
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageW = doc.internal.pageSize.getWidth();
+
+      // Header bar
+      doc.setFillColor(15, 23, 42);
+      doc.rect(0, 0, pageW, 28, 'F');
+      const logoData = imgToDataURL(document.getElementById('brandLogo'));
+      if (logoData) doc.addImage(logoData, 'PNG', 12, 5, 18, 18);
+
+      doc.setTextColor(248, 250, 252);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+      doc.text('LAPORAN MONITORING PATROLI SATPAM (JagaQR)', 34, 13);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9.5);
+      doc.setTextColor(148, 163, 184);
+      const periodLabel = document.getElementById('periodFilter').selectedOptions[0].text;
+      const printedAt = new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+      doc.text(`Periode: ${periodLabel}   |   Dicetak: ${printedAt} WIB   |   Siklus: Otomatis Tutup Sesi`, 34, 21);
+
+      // Summary strip
+      const total = filteredRows.length;
+      const okCount = filteredRows.filter(r => r.status_warna === 'HIJAU').length;
+      const errCount = filteredRows.filter(r => r.status_warna === 'MERAH').length;
+      const warnCount = filteredRows.filter(r => r.is_single_guard || r.is_double_shift_flag).length;
+
+      doc.setFillColor(241, 245, 249);
+      doc.rect(12, 33, pageW - 24, 12, 'F');
+      doc.setTextColor(15, 23, 42);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(`Total Sesi: ${total}    |    Tuntas (Hijau): ${okCount}    |    Belum Tuntas (Merah): ${errCount}    |    Flag Beban Shift: ${warnCount}`, 16, 40.5);
+
+      // Table
+      const bodyRows = filteredRows.map(r => {
+        const evals = [];
+        if (Number(r.completed_count || 0) < 8) evals.push('Kurang Titik');
+        if (r.is_single_guard) evals.push('1 Petugas');
+        if (r.is_double_shift_flag) evals.push('Jaga 24 Jam');
+        return [
+          r.work_date,
+          r.shift_type,
+          `Sesi ${r.session_no}`,
+          r.guard_1 || '-',
+          r.guard_2 || '-',
+          `${r.completed_count} / 8`,
+          r.status_warna,
+          isSessionClosed(r) ? 'Selesai' : 'Berjalan',
+          evals.length ? evals.join(', ') : '-'
+        ];
+      });
+
+      doc.autoTable({
+        startY: 49,
+        head: [['Tanggal', 'Shift', 'Sesi', 'Petugas 1', 'Petugas 2', 'Titik', 'Status', 'Siklus', 'Evaluasi']],
+        body: bodyRows,
+        styles: { fontSize: 8.5, cellPadding: 2.5, textColor: [15, 23, 42] },
+        headStyles: { fillColor: [30, 58, 138], textColor: [255, 255, 255], fontStyle: 'bold' },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        didParseCell: function(data) {
+          if (data.section === 'body' && data.column.index === 6) {
+            if (data.cell.raw === 'HIJAU') {
+              data.cell.styles.textColor = [21, 128, 61];
+              data.cell.styles.fontStyle = 'bold';
+            } else if (data.cell.raw === 'MERAH') {
+              data.cell.styles.textColor = [185, 28, 28];
+              data.cell.styles.fontStyle = 'bold';
+            }
+          }
+        },
+        margin: { left: 12, right: 12 }
+      });
+
+      // Footer page number
+      const pages = doc.internal.getNumberOfPages();
+      for (let i = 1; i <= pages; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8.5);
+        doc.setTextColor(100, 116, 139);
+        doc.text(`JagaQR Monitor — Halaman ${i} dari ${pages}`, pageW - 12, doc.internal.pageSize.getHeight() - 6, { align: 'right' });
       }
-      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `rekap_jagaqr_${new Date().toISOString().slice(0,10)}.csv`;
-      a.click();
+
+      const today = new Date().toISOString().slice(0, 10);
+      doc.save(`laporan_patroli_jagaqr_${today}.pdf`);
     }
 
     if ('serviceWorker' in navigator) {
